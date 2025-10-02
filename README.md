@@ -26,7 +26,6 @@ This will run standard cross-validation
 
 ```
 python main.py
-
 ```
 
 ### Augment Data with SPECTRA
