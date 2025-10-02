@@ -29,7 +29,7 @@ python main.py
 
 ```
 
-### Augment Data with SMH
+### Augment Data with SPECTRA
 To create molecules from underrepresented regions of the dataset:
 
 ```
