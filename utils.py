@@ -484,12 +484,12 @@ def augment_data(train_set, perc):
     log_density = kde.score_samples(y_values.reshape(-1, 1))
     density=np.exp(log_density)
     weights=1.0/density
-    #weights = weights / weights.sum()
-    #quant_aug=[round(weights[i]*(n*perc_aug)) for i in range(n)]
+    weights = weights / weights.sum()
+    quant_aug=[round(weights[i]*(n*perc_aug)) for i in range(n)]
 
 
-    indices_=np.random.choice(n,int((n*perc_aug)))
-    quant_aug=[1.0 if j in indices_ else 0.0 for j in range(n)]
+    #indices_=np.random.choice(n,int((n*perc_aug)))
+    #quant_aug=[1.0 if j in indices_ else 0.0 for j in range(n)]
     
 
     graphs_augmentations=[]
@@ -532,5 +532,6 @@ def augment_data(train_set, perc):
     for graph in graphs_augmentations:
         data=Data(x=torch.tensor(graph['node_feat'], dtype=torch.float), edge_index=torch.tensor(graph['edge_index'], dtype=torch.long), edge_attr=torch.tensor(graph['edge_feat'], dtype=torch.float), y=torch.tensor([graph['y']], dtype=torch.float)) 
         final_graphs.append(data)
+
 
     return final_graphs ,aug_data 
