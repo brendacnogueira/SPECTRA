@@ -341,7 +341,7 @@ dict_perc={'freesolv':0.25,'esol':0.10,'lipo':0.10}
 def train_model(in_dim,train_set,val_set,cfg,device,perc,alpha=0.1):
     
    
-    train_set,aug_data=augment_data(train_set,perc,alpha)
+    train_set,aug_data=augment_data(train_set,perc)
     train_loader = DataLoader(train_set, batch_size=cfg.batch_size, shuffle=True)
    
     val_loader = DataLoader(val_set, batch_size=cfg.batch_size, shuffle=False)
@@ -478,3 +478,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+
