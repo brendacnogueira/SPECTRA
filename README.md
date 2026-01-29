@@ -4,7 +4,7 @@ This repository provides the implementation of **SPECTRA**, a spectral-domain au
 
 Graph-structured data is ubiquitous in drug discovery and materials science, but property distributions are often highly imbalanced — rare yet scientifically valuable compounds are underrepresented. SPECTRA interpolates molecular graph Laplacian spectra and node features to generate *chemically valid* molecules in low-density regions, improving predictive accuracy in rare regimes without harming performance in well-represented areas.
 
-![SPECTRA Pipeline](SPECTRA.png)
+![SPECTRA Pipeline](SPECTRA2.png)
 
 ---
 
