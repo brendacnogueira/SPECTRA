@@ -40,7 +40,7 @@ import torch
 
 import numpy as np
 
-from utils import smiles2graph,augment_data
+from utils import smiles2graph,augment_data,augment_data_qm9
 from sklearn.model_selection import KFold, train_test_split
 import math
 import torch
@@ -335,13 +335,16 @@ def dump_predictions(model, loader, scaler_y: StandardScaler, device):
     return df
 
 dict_target={"esol":["measured log solubility in mols per litre"],'lipo':['y'],'freesolv':['expt'],
-             'freesolv_augmented':['y'],}
-dict_perc={'freesolv':0.25,'esol':0.10,'lipo':0.10}
+             'freesolv_augmented':['y'],'QM9':['homo']}
+dict_perc={'freesolv':0.25,'esol':0.10,'lipo':0.10,"QM9":0.1}
 
 def train_model(in_dim,train_set,val_set,cfg,device,perc,alpha=0.1):
     
    
-    train_set,aug_data=augment_data(train_set,perc)
+    if cfg.dataset=="QM9":
+        train_set,aug_data=augment_data_qm9(train_set,perc)
+    else:
+        train_set,aug_data=augment_data(train_set,perc)
     train_loader = DataLoader(train_set, batch_size=cfg.batch_size, shuffle=True)
    
     val_loader = DataLoader(val_set, batch_size=cfg.batch_size, shuffle=False)
@@ -411,7 +414,7 @@ def main():
     
     
     alpha=0.1
-    for dataset_name in ['freesolv', 'esol', 'lipo']:
+    for dataset_name in ['freesolv', 'esol', 'lipo','QM9']:
         results=pd.DataFrame()
         
         aug_dataset=pd.DataFrame()
@@ -423,7 +426,7 @@ def main():
             print(f"Device: {device}")
             
            
-            cfg = Config(dataset=args.dataset, target=args.target, model=args.model, k=args.k,
+            cfg = Config(dataset=dataset=dataset_name, target=args.target, model=args.model, k=args.k,
                         hidden=args.hidden, layers=args.layers,
                         dropout=args.dropout, batch_size=args.batch_size, epochs=args.epochs,
                         lr=args.lr, weight_decay=args.weight_decay, seed=args.seed,
@@ -478,4 +481,5 @@ def main():
 
 if __name__ == '__main__':
     main()
+
 
