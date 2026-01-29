@@ -309,7 +309,7 @@ def pad_graphs(A, B, X_A=None, X_B=None):
 # 2) Matching via (Fused) Gromov-Wasserstein
 #    Reordena B -> A  (e X_B -> X_A)
 # ---------------------------
-def gw_or_fgw_match_B_to_A(A, B, X_A=None, X_B=None, epsilon=0.1, beta=0.5, tol_identity=1e-6):
+def gw_or_fgw_match_B_to_A(A, B, X_A=None, X_B=None, epsilon=0.1, alpha=0.5, tol_identity=1e-6):
     n = A.shape[0]
 
     # Verifica se A ≈ B e atributos também
@@ -335,7 +335,7 @@ def gw_or_fgw_match_B_to_A(A, B, X_A=None, X_B=None, epsilon=0.1, beta=0.5, tol_
         M = ot.dist(X_A, X_B, metric='euclidean')**2
         T = ot.gromov.fused_gromov_wasserstein(M, C_A, C_B, p, q,
                                                loss_fun='square_loss',
-                                               alpha=beta,
+                                               alpha=alpha,
                                                epsilon=epsilon)
     else:
         T = ot.gromov.gromov_wasserstein(C_A, C_B, p, q, loss_fun='square_loss', epsilon=epsilon)
@@ -343,10 +343,10 @@ def gw_or_fgw_match_B_to_A(A, B, X_A=None, X_B=None, epsilon=0.1, beta=0.5, tol_
     # Hungarian para permutação
     row_ind, col_ind = linear_sum_assignment(-T)
     pi = col_ind[np.argsort(row_ind)]
-    #B_perm = permute_matrix(B, pi)
-    #X_B_perm = None if X_B is None else permute_features(X_B, pi)
-    X_B_perm=X_B
-    B_perm=B
+    B_perm = permute_matrix(B, pi)
+    X_B_perm = None if X_B is None else permute_features(X_B, pi)
+    #X_B_perm=X_B
+    #B_perm=B
     return B_perm, X_B_perm, pi, T
 # ---------------------------
 # 3) Alinhamento espectral (em Laplacianos)
@@ -373,40 +373,83 @@ def align_laplacians_from_adjacency(A, B, k=None):
 
     # Procrustes ortogonal
     M = U_A.T @ U_B
-    Uo, _, Vt = svd(M)
-    R_star = Uo @ Vt
+    # Clean numerical garbage before SVD
+    M = np.nan_to_num(M, nan=0.0, posinf=0.0, neginf=0.0)
+
+    try:
+        Uo, _, Vt = svd(M, full_matrices=False)
+        R_star = Uo @ Vt
+    except np.linalg.LinAlgError:
+        # Fallback: if SVD fails, just use identity (no extra rotation)
+        R_star = np.eye(k, dtype=np.float64)
+
     U_B_aligned = U_B @ R_star
+    #M = U_A.T @ U_B
+    #Uo, _, Vt = svd(M)
+    #R_star = Uo @ Vt
+    #U_B_aligned = U_B @ R_star
 
     return Lambda_A, Lambda_B, U_A, U_B_aligned
 
 # ---------------------------
 # 4) Interpolação espectral
 # ---------------------------
-def interpolate_laplacians(Lambda_A, Lambda_B, U_A, U_B_aligned, alpha):
-    Lambda_alpha = (1 - alpha) * Lambda_A + alpha * Lambda_B
-    U_hat = (1 - alpha) * U_A + alpha * U_B_aligned
-    U_alpha, _ = qr(U_hat, mode='economic')
+def interpolate_laplacians(Lambda_A, Lambda_B, U_A, U_B_aligned, gamma):
+    Lambda_gamma= (1 - gamma) * Lambda_A + gamma * Lambda_B
+    U_hat = (1 - gamma) * U_A + gamma * U_B_aligned
+    U_gamma, _ = qr(U_hat, mode='economic')
 
-    L_alpha = U_alpha @ Lambda_alpha @ U_alpha.T
-    L_alpha = 0.5 * (L_alpha + L_alpha.T)  # simetriza
+    L_gamma = U_gamma @ Lambda_gamma @ U_gamma.T
+    L_gamma = 0.5 * (L_gamma + L_gamma.T)  # simetriza
 
     ### Reconstrói adjacência aproximada mantendo simetria
     #A_alpha = np.maximum(0, -L_alpha + np.diag(np.diag(L_alpha)))
     #np.fill_diagonal(A_alpha, 0.0)
 
 
-    return L_alpha, U_alpha, Lambda_alpha
+    return L_gamma, U_gamma, Lambda_gamma
 
 # ---------------------------
 # 5) Interpolação de atributos
 # ---------------------------
-def interpolate_node_features(X_A, X_B_aligned, U_A, U_B_aligned, U_alpha, alpha, method='node'):
+def interpolate_node_features(X_A, X_B_aligned, U_A, U_B_aligned, U_alpha, gamma, method='node'):
     if X_A is None or X_B_aligned is None:
         return None
     if method == 'node':
         # mantém identidade se X_A == X_B_aligned
-        return (1 - alpha) * X_A + alpha * X_B_aligned
+        return (1 - gamma) * X_A + gamma * X_B_aligned
   
+
+def precompute_sorted_y(y_values):
+    y = np.asarray(y_values).reshape(-1)
+    order = np.argsort(y)      # indices sorted by y
+    inv_order = np.empty_like(order)
+    inv_order[order] = np.arange(len(order))
+    return y, order, inv_order
+
+def get_k_neighbors_in_y(i, order, inv_order, k):
+    """
+    Return up to k neighbors of index i in target space |y_i - y_j|,
+    using the sorted order (no N×N matrix).
+    """
+    n = len(order)
+    pos = inv_order[i]  # position of i in the sorted list
+    neighbors = []
+    left = pos - 1
+    right = pos + 1
+
+    # Alternate left/right until we have k or run out
+    while len(neighbors) < k and (left >= 0 or right < n):
+        if left >= 0:
+            neighbors.append(order[left])
+            left -= 1
+            if len(neighbors) == k:
+                break
+        if right < n:
+            neighbors.append(order[right])
+            right += 1
+
+    return neighbors
 
 
 # ===========================
@@ -418,7 +461,7 @@ def interpolate_node_features(X_A, X_B_aligned, U_A, U_B_aligned, U_alpha, alpha
 # ===========================
 # 6. Example complete usage
 # ===========================
-def interpolate_graphs(indexA, indexB,graph_adjacences,graphs):
+def interpolate_graphs(indexA, indexB,graph_adjacences,graphs,gamma=0.1,alpha=0.5):
     node_feat_aug=[]
     laplacians_aug=[]
     for i in range(3):
@@ -434,23 +477,23 @@ def interpolate_graphs(indexA, indexB,graph_adjacences,graphs):
         A_pad, B_pad, X_A_pad, X_B_pad = pad_graphs(A, B, X_A, X_B)
         
         # 2. Matching via GW
-        B_perm, X_B_perm, pi, T = gw_or_fgw_match_B_to_A(A_pad, B_pad, X_A_pad, X_B_pad, epsilon=0.1, beta=0.5)
-
+        B_perm, X_B_perm, pi, T = gw_or_fgw_match_B_to_A(A_pad, B_pad, X_A_pad, X_B_pad, epsilon=0.1, alpha=alpha)
+        
         # 3. Decomposição espectral e alinhamento
         Lambda_A, Lambda_B, U_A, U_B_aligned = align_laplacians_from_adjacency(A_pad, B_perm, k=X_A.shape[0])
 
         # 4. Interpolação Laplaciano
-        alpha = 0.1
-        L_alpha, U_alpha, Lambda_alpha = interpolate_laplacians(Lambda_A, Lambda_B, U_A, U_B_aligned, alpha)
+        
+        L_gamma, U_gamma, Lambda_gamma = interpolate_laplacians(Lambda_A, Lambda_B, U_A, U_B_aligned, gamma)
 
         # 5. Interpolação de atributos e projeção
-        X_alpha_node = interpolate_node_features(X_A_pad, X_B_perm, U_A, U_B_aligned, U_alpha, alpha, method='node')
+        X_gamma_node = interpolate_node_features(X_A_pad, X_B_perm, U_A, U_B_aligned, U_gamma, gamma, method='node')
         
        
-        node_feat_aug.append(X_alpha_node)
-        laplacians_aug.append(np.round(L_alpha).astype(int))
+        node_feat_aug.append(X_gamma_node)
+        laplacians_aug.append(np.round(L_gamma).astype(int))
     edge_index, edge_attr = reconstruct_graph_from_laplacians(laplacians_aug)
-    yaug=(1-alpha)*yA+alpha*yB
+    yaug=(1-gamma)*yA+gamma*yB
     edge_attr-=1
     graph_aug={
     'edge_index':edge_index,
@@ -460,6 +503,86 @@ def interpolate_graphs(indexA, indexB,graph_adjacences,graphs):
     }
     return graph_aug
     
+def augment_data_qm9(train_set, perc,gamma=0.1,alpha=0.5,dict_config_abla=None):
+    graphs=[]
+    y_values=[]
+    for graph in train_set:
+        graphs.append({
+            'edge_index': graph.edge_index.numpy(),
+            'edge_feat': graph.edge_attr.numpy(),
+            'node_feat':graph.x.numpy(),
+            'y':graph.y.item(),
+        })
+        y_values.append(graph.y.item())
+ 
+    y_values = np.array(y_values).reshape(-1, 1)
+
+    y_flat, order, inv_order = precompute_sorted_y(y_values)
+    
+    _, adjacences=get_adjacences(graphs)
+
+    n=len(train_set)
+    
+    perc_aug=perc
+    S = int(n * perc_aug)             # total number of augmented samples you want
+    
+    kde = KernelDensity(kernel='gaussian', bandwidth=0.5).fit(y_values.reshape(-1, 1))
+    log_density = kde.score_samples(y_values.reshape(-1, 1))
+    density=np.exp(log_density)
+    
+    weights=1.0/density
+    weights = weights / weights.sum()
+
+    quant_aug = np.random.multinomial(S, weights)
+    
+
+    graphs_augmentations=[]
+    smiles_augmentations=[]
+    y_augmentations=[]
+    
+    for i in range(n):
+        quant = quant_aug[i]
+        
+        if quant == 0:
+            continue
+       
+        candidate_neighbors = get_k_neighbors_in_y(
+        i, order, inv_order, k=min(n-1, quant * 30) ## Or 100 
+        )
+
+        g_aug, s_aug, y_aug = [], [], []
+        for indexB in candidate_neighbors:
+            if len(s_aug) >= quant:
+                break
+
+            graph_aug = interpolate_graphs(i, indexB, adjacences, graphs, gamma, alpha)
+            try:
+                smile_aug = graph2smiles(graph_aug)
+            except Exception:
+                continue  # skip this bad augmentation
+
+            s_aug.append(smile_aug)
+            y_aug.append(graph_aug['y'])
+            g_aug.append(graph_aug)
+
+        graphs_augmentations.extend(g_aug)
+        smiles_augmentations.extend(s_aug)
+        y_augmentations.extend(y_aug)
+
+    aug_data={
+        "smiles":smiles_augmentations,
+        "y":y_augmentations
+    }
+    graphs_augmentations=graphs+graphs_augmentations 
+    
+    
+    final_graphs=[]
+    for graph in graphs_augmentations:
+        data=Data(x=torch.tensor(graph['node_feat'], dtype=torch.float), edge_index=torch.tensor(graph['edge_index'], dtype=torch.long), edge_attr=torch.tensor(graph['edge_feat'], dtype=torch.float), y=torch.tensor([graph['y']], dtype=torch.float)) 
+        final_graphs.append(data)
+
+    return final_graphs ,aug_data 
+
 def augment_data(train_set, perc):
     graphs=[]
     y_values=[]
@@ -532,6 +655,5 @@ def augment_data(train_set, perc):
     for graph in graphs_augmentations:
         data=Data(x=torch.tensor(graph['node_feat'], dtype=torch.float), edge_index=torch.tensor(graph['edge_index'], dtype=torch.long), edge_attr=torch.tensor(graph['edge_feat'], dtype=torch.float), y=torch.tensor([graph['y']], dtype=torch.float)) 
         final_graphs.append(data)
-
 
     return final_graphs ,aug_data 
