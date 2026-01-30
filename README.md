@@ -32,7 +32,7 @@ python main.py
 To create molecules from underrepresented regions of the dataset:
 
 ```
-from utils import smiles2graph,augment_data
+from utils import smiles2graph,augment_data, augment_data_qm9
 
 def load_dataset_from_csv(csv_file: str, target_col: str) -> Tuple[List[Data], int]:
     df = pd.read_csv(csv_file)
@@ -48,7 +48,7 @@ def load_dataset_from_csv(csv_file: str, target_col: str) -> Tuple[List[Data], i
 dataset, in_dim = load_dataset_from_csv(dataset_path, target_col=target)
 alpha=0.1 ##default
 perc=0.1 ##depending of the dataset
-_,smiles_augmented=augment_data(dataset,perc,alpha)
+_,smiles_augmented=augment_data(dataset,perc,alpha) # if qm9 dataset use augment_data_qm9
 
 ```
 
@@ -57,3 +57,4 @@ _,smiles_augmented=augment_data(dataset,perc,alpha)
 - [x] Lipo
 - [x] ESOL
 - [x] FreeSolv
+- [x] QM9
